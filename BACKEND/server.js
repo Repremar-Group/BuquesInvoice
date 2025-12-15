@@ -320,6 +320,7 @@ app.get('/api/previewfacturas', async (req, res) => {
     url_factura,
     url_notacredito
   FROM facturas
+  ORDER BY facturas.fecha DESC;
 `;
 
   try {
