@@ -6,6 +6,9 @@ import 'react-toastify/dist/ReactToastify.css';
 import { environment } from '../../environment';
 
 const AprobarFacturas = ({ isLoggedIn }) => {
+
+  const [loading, setLoading] = useState(false);
+
   const [facturas, setFacturas] = useState([]);
   const [facturasOriginales, setFacturasOriginales] = useState([]);
   const [servicios, setServicios] = useState([]);
@@ -41,25 +44,40 @@ const AprobarFacturas = ({ isLoggedIn }) => {
     obtenerOperadores();
   }, []);
 
-
-  // Obtener los servicios asociados a la factura actual
+  //Este UseEffect actualiza la factura actual y los estados al mismo tiempo
   useEffect(() => {
-    if (facturaActual) {
-      console.log('Factura actual:', facturaActual);
-
-      const obtenerServicios = async () => {
-        try {
-          const response = await axios.get(`${environment.API_URL}obtenerservicios/${facturaActual.idfacturas}`);
-          setServicios(response.data); // Actualiza el estado con los servicios recibidos
-          console.log('Servicios asociados:', response.data); // Verifica los servicios obtenidos
-        } catch (error) {
-          console.error('Error al obtener los servicios:', error);
-        }
-      };
-
-      obtenerServicios();
+    if (!facturas.length) {
+      setFacturaActual(null);
+      setServicios([]);
+      return;
     }
-  }, [facturaActual]);
+
+    const factura = facturas[indiceFacturaActual];
+    if (!factura) return;
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    const cargarFacturaYServicios = async () => {
+      try {
+        setLoading(true);
+        const response = await axios.get(
+          `${environment.API_URL}obtenerservicios/${factura.idfacturas}`
+        );
+        setServicios(response.data);
+        setFacturaActual(factura);
+        console.log('Servicios Actualizados: ', response.data);
+        console.log('Factura Actualizada: ', factura);
+        await sleep(500);
+      } catch (error) {
+        console.error('Error al obtener los servicios:', error);
+      } finally {
+
+        setLoading(false);
+      }
+    };
+
+    cargarFacturaYServicios();
+  }, [facturas, indiceFacturaActual]);
+
 
 
   // Obtener la escala asociada a la factura actual
@@ -92,12 +110,6 @@ const AprobarFacturas = ({ isLoggedIn }) => {
     }
   }, [facturaActual]);
 
-  useEffect(() => {
-    if (facturas.length > 0) {
-      setFacturaActual(facturas[indiceFacturaActual]);
-    }
-  }, [indiceFacturaActual, facturas]);
-
 
   const facturaAnterior = () => {
     if (indiceFacturaActual > 0) {
@@ -125,8 +137,8 @@ const AprobarFacturas = ({ isLoggedIn }) => {
 
     setFacturas(facturasFiltradas);
     console.log('listado de facturas filtradas', facturasFiltradas);
-    if ((indiceFacturaActual > facturasFiltradas.length - 1) && (facturas.length>1)) {
-      setIndiceFacturaActual(facturasFiltradas.length-1);
+    if ((indiceFacturaActual > facturasFiltradas.length - 1) && (facturas.length > 1)) {
+      setIndiceFacturaActual(facturasFiltradas.length - 1);
     };
   };
   useEffect(() => {
@@ -395,6 +407,12 @@ const AprobarFacturas = ({ isLoggedIn }) => {
 
   return (
     <div className="aprobarfacturas">
+      {loading && (
+        <div className="loading-overlay">
+          {/* El spinner se muestra cuando loading es true */}
+          <div className="loading-spinner"></div>
+        </div>
+      )}
       <div className="servicios">
         <h3 className='subtitulo-estandaraprobar'>Servicios</h3>
         <table className='TablaServiciosAprobarFacturas'>
@@ -548,7 +566,7 @@ const AprobarFacturas = ({ isLoggedIn }) => {
           <input
             type="text"
             id="montoFactura"
-            value={facturaActual ? facturaActual.monto + ' ' + facturaActual.moneda: ''}
+            value={facturaActual ? facturaActual.monto + ' ' + facturaActual.moneda : ''}
             readOnly
           />
         </div>
@@ -557,7 +575,7 @@ const AprobarFacturas = ({ isLoggedIn }) => {
           <input
             type="text"
             id="contadorFactura"
-            value={`${indiceFacturaActual +1} / ${facturas.length}`}
+            value={`${indiceFacturaActual + 1} / ${facturas.length}`}
             readOnly
           />
         </div>
