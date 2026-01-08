@@ -11,7 +11,7 @@ const NavBar = () => {
     };
     return (
         <header className="navbar">
-            <Link to="/home" className="logoPagina">
+            <Link to="/home" className="logoPagina" title='V 1.0 08/01/2026'>
                 <img src={logo} alt="Home" />
             </Link>
 
