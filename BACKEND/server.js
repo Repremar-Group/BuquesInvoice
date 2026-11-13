@@ -34,8 +34,8 @@ const poolBuquesInvoice = mysql2.createPool({
   waitForConnections: true,
   connectionLimit: 20, // Número máximo de conexiones en el pool
   queueLimit: 0,       // Sin límite en la cola de espera
-  connectTimeout: 60000, // Tiempo máximo para conectar
-  idleTimeout: 30000,   // Cerrar conexiones inactivas después de 30 segundos
+  connectTimeout: 600000, // Tiempo máximo para conectar
+  idleTimeout: 300000,   // Cerrar conexiones inactivas después de 30 segundos
 });
 
 // Crear un pool para la base de datos `itinerarios_prod`
@@ -48,8 +48,8 @@ const poolItinerarios = mysql2.createPool({
   waitForConnections: true,
   connectionLimit: 20,
   queueLimit: 0,
-  connectTimeout: 60000, // Tiempo máximo para conectar
-  idleTimeout: 30000,   // Cerrar conexiones inactivas después de 30 segundos
+  connectTimeout: 600000, // Tiempo máximo para conectar
+  idleTimeout: 300000,   // Cerrar conexiones inactivas después de 30 segundos
 });
 
 // Función para verificar el estado de cada pool
@@ -520,9 +520,13 @@ app.post('/api/Agregarfactura', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Servidor corriendo en el puerto ${PORT}`);
 });
+
+// Aumentar el timeout global del servidor a 5 minutos
+server.timeout = 300000;
+server.keepAliveTimeout = 300000;
 // Endpoint para obtener las facturas y sus URLs
 app.get('/api/obtenerfacturas', async (req, res) => {
   const idOperador = req.query.id_operador; // Recibimos el id del operador
@@ -1925,43 +1929,34 @@ app.patch('/api/facturas/:idfacturas/reclamadonc', async (req, res) => {
 });
 
 app.get('/api/obtenerprogresoescalas', async (req, res) => {
-  // Query para obtener las escalas con los servicios asociados
-  const query = `
-   SELECT 
-  se.idescala AS escala_id, 
-  b.nombre AS barco, 
-  DATE_FORMAT(i.eta, '%d/%m/%Y') AS eta, 
-  COUNT(DISTINCT se.idservicio) AS total_servicios,  -- Contar servicios únicos para evitar duplicados
-  COUNT(DISTINCT sf.idserviciosfacturas) AS total_servicios_facturados,  -- Contar facturas únicas asociadas
-  COALESCE(SUM(es.esurgente), 0) AS total_urgente -- Sumar el valor de esurgente, usar 0 si no hay coincidencias
-FROM 
-  buquesinvoice.serviciosescalas se
-JOIN itinerarios_prod.itinerarios i ON i.id = se.idescala  -- Relación entre serviciosescalas e itinerarios
-JOIN itinerarios_prod.buques b ON b.id = i.id_buque  -- Relación entre itinerarios y buques
-LEFT JOIN buquesinvoice.serviciosfacturas sf ON sf.idfactura IN (
-  SELECT idfacturas 
-  FROM buquesinvoice.facturas f 
-  WHERE f.estado = 'Aprobado' AND f.escala_asociada = se.idescala
-)
-LEFT JOIN buquesinvoice.escalasurgentes es ON es.idescala = se.idescala -- Unión con escalasurgentes
-WHERE i.eta >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)  -- Filtro para escalas con eta máximo un año de antigüedad
-GROUP BY se.idescala, b.nombre, i.eta;
+ const query = `
+    SELECT 
+      se.idescala AS escala_id, 
+      b.nombre AS barco, 
+      DATE_FORMAT(i.eta, '%d/%m/%Y') AS eta, 
+      COUNT(DISTINCT se.idservicio) AS total_servicios,
+      COUNT(DISTINCT sf.idserviciosfacturas) AS total_servicios_facturados,
+      COALESCE(SUM(es.esurgente), 0) AS total_urgente
+    FROM 
+      buquesinvoice.serviciosescalas se
+    JOIN itinerarios_prod.itinerarios i ON i.id = se.idescala 
+    JOIN itinerarios_prod.buques b ON b.id = i.id_buque 
+    LEFT JOIN buquesinvoice.facturas f ON f.escala_asociada = se.idescala AND f.estado = 'Aprobado'
+    LEFT JOIN buquesinvoice.serviciosfacturas sf ON sf.idfactura = f.idfacturas AND sf.nombre = se.nombre
+    LEFT JOIN buquesinvoice.escalasurgentes es ON es.idescala = se.idescala
+    JOIN buquesinvoice.parametros p ON p.idparametros = 1
+    WHERE i.eta BETWEEN
+      STR_TO_DATE(CONCAT(p.fecha_temporada - 1, '-10-01'), '%Y-%m-%d')
+      AND STR_TO_DATE(CONCAT(p.fecha_temporada, '-04-30'), '%Y-%m-%d')
+    GROUP BY se.idescala, b.nombre, i.eta;
   `;
-
   try {
-    // Obtener conexión del pool `itinerarios`
     const connection = await poolItinerarios.getConnection();
-
-    // Ejecutar consulta
     const [results] = await connection.query(query);
-
-    // Liberar conexión
     connection.release();
-
-    // Enviar los resultados de la consulta
     res.json(results);
   } catch (err) {
-    console.error('Error ejecutando la consulta:', err);
+    console.error('Error ejecutando la consulta de progreso:', err);
     res.status(500).json({ message: 'Error al obtener los datos de escalas' });
   }
 });
@@ -2007,6 +2002,64 @@ app.post('/api/actualizarurgencia', async (req, res) => {
   } catch (err) {
     console.error('Error al procesar escalas urgentes:', err);
     res.status(500).json({ error: 'Error en el servidor al procesar escalas urgentes' });
+  }
+});
+
+app.put('/api/escalas/:idescala/aprobar-servicio-fantasma', async (req, res) => {
+  const { idescala } = req.params;
+  const { servicio, estado } = req.body;
+
+  try {
+    // 1. Verificamos si ya existe una factura asociada a esta escala para este servicio específico
+    const [facturaRows] = await poolBuquesInvoice.query(`
+      SELECT f.idfacturas 
+      FROM facturas f
+      INNER JOIN serviciosfacturas sf ON sf.idfactura = f.idfacturas
+      WHERE f.escala_asociada = ? AND sf.nombre = ?
+    `, [idescala, servicio]);
+
+    let idfactura;
+
+    if (facturaRows.length > 0) {
+      // CASO A: Ya existe un registro previo, simplemente actualizamos su estado
+      idfactura = facturaRows[0].idfacturas;
+      
+      await poolBuquesInvoice.query(
+        'UPDATE serviciosfacturas SET estado = ? WHERE idfactura = ? AND nombre = ?',
+        [estado, idfactura, servicio]
+      );
+    } else {
+      // CASO B: No existe, creamos la factura "fantasma" y el servicio vinculado
+      // CASO B: No existe, creamos la factura "fantasma" y el servicio vinculado
+      const [nuevaFactura] = await poolBuquesInvoice.query(`
+        INSERT INTO facturas (
+          escala_asociada, 
+          numero, 
+          estado, 
+          pre_aprobado, 
+          fecha, 
+          proveedor, 
+          moneda, 
+          monto, 
+          gia,
+          url_factura,
+          url_notacredito
+        ) 
+        VALUES (?, 'SIN_FACTURA', ?, 1, NOW(), 'LIQUIDACION DE BUQUES', 'USD', 0, 1, '', '')
+      `, [idescala, estado]);
+      
+      idfactura = nuevaFactura.insertId;
+
+      await poolBuquesInvoice.query(`
+        INSERT INTO serviciosfacturas (nombre, estado, idfactura) 
+        VALUES (?, ?, ?)
+      `, [servicio, estado, idfactura]);
+    }
+
+    res.status(200).json({ message: 'Servicio aprobado y registrado correctamente.' });
+  } catch (error) {
+    console.error('Error al aprobar el servicio fantasma:', error);
+    res.status(500).json({ message: 'Error al procesar la aprobación en la base de datos.' });
   }
 });
 

@@ -8,10 +8,99 @@ import { environment } from '../../environment';
 import EscalaAdjuntos from './EscalaAdjuntos';
 import '../../App.css';
 
+// Componente para la celda de estado con interacción de aprobación
+const EstadoServicioCell = ({ servicio, index, escalaId, onEstadoChange }) => {
+  const [estado, setEstado] = useState(servicio.estado_servicio || 'Pendiente');
+  const [confirmando, setConfirmando] = useState(false);
+const [loading, setLoading] = useState(false);
+const handleConfirmar = async () => {
+    try {
+      setLoading(true);
 
-// Componente para mostrar detalles generales de la escala
+      // Llamada al endpoint del backend que creará la factura fantasma y el servicio
+      await axios.put(`${environment.API_URL}escalas/${escalaId}/aprobar-servicio-fantasma`, {
+        servicio: servicio.servicio,
+        estado: 'Aprobado'
+      });
+
+      // Actualizamos estado visual local
+      setEstado('Aprobado');
+      setConfirmando(false);
+
+      // Notificamos al componente padre si es necesario refrescar algo
+      if (onEstadoChange) {
+        onEstadoChange(index, 'Aprobado');
+      }
+    } catch (err) {
+      console.error('Error al aprobar el servicio:', err);
+      alert('Hubo un error al guardar la aprobación en la base de datos.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const esAprobado = estado.toLowerCase() === 'aprobado';
+
+  if (esAprobado) {
+    return (
+      <span 
+        onClick={() => setConfirmando(true)}
+        className="badge-estado aprobado clickable"
+        title="Clic para cambiar estado"
+      >
+        ✓ Aprobado
+      </span>
+    );
+  }
+
+  return (
+    <div className="estado-cell-container">
+      <button
+        type="button"
+        onClick={() => setConfirmando(true)}
+        className="badge-estado pendiente"
+        title="Clic para aprobar servicio"
+      >
+        ⏳ Pendiente
+      </button>
+
+      {/* Modal de confirmación centrado en pantalla */}
+      {confirmando && (
+        <div className="modal-overlay-aprobacion" onClick={() => setConfirmando(false)}>
+          <div className="modal-box-aprobacion" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-icon-container">⚠️</div>
+            <h4 className="modal-titulo">¿Aprobar este servicio?</h4>
+            <p className="modal-subtitulo">{servicio.servicio}</p>
+            
+            {!servicio.pdf && (
+              <p className="modal-advertencia">Este servicio aún no tiene factura adjunta.</p>
+            )}
+
+            <div className="modal-botones">
+              <button
+                type="button"
+                onClick={() => setConfirmando(false)}
+                className="btn-modal-cancelar"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmar}
+                className="btn-modal-confirmar"
+              >
+                Sí, aprobar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Componente para mostrar detalles generales de la escala (Facturas)
 const Facturas = ({ facturas, searchTerm, handleSearch }) => {
-  // Filtrar las facturas que coincidan con el searchTerm
   const filteredFacturas = facturas.filter((factura) => {
     return (
       factura.numero.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -21,14 +110,13 @@ const Facturas = ({ facturas, searchTerm, handleSearch }) => {
 
   return (
     <div className="view-escala-facturas">
-
       <div className="search-bar">
         <input
           className='input_buscar'
           type="text"
           placeholder="Buscar"
-          value={searchTerm}  // Usa el searchTerm pasado como prop
-          onChange={handleSearch}  // Usa el handleSearch pasado como prop
+          value={searchTerm}
+          onChange={handleSearch}
         />
       </div>
 
@@ -55,7 +143,7 @@ const Facturas = ({ facturas, searchTerm, handleSearch }) => {
                   <td>
                     <input type="checkbox" checked={!!factura.gia} disabled />
                   </td>
-                  <td>{factura.url_factura ? <a href={factura.url_factura} target="_blank" >📄</a> : '❌'}</td>
+                  <td>{factura.url_factura ? <a href={factura.url_factura} target="_blank" rel="noreferrer">📄</a> : '❌'}</td>
                 </tr>
               ))}
             </tbody>
@@ -69,23 +157,23 @@ const Facturas = ({ facturas, searchTerm, handleSearch }) => {
   );
 };
 
-// Componente para mostrar detalles generales de la escala
+// Componente para Adjuntos
 const Adjuntos = ({ adjuntos, searchTerm, handleSearch, id, fetchAdjuntos }) => {
   const [isLoadingModal, setIsLoadingModal] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const handleAgregarAdjunto = (e) => {
+
+  const handleAgregarAdjunto = () => {
     setIsLoadingModal(true);
     setIsLoadingModal(false);
     setIsModalOpen(true);
   };
+
   const closeModalAdjuntos = () => {
     setIsModalOpen(false);
   };
-  // Filtrar las facturas que coincidan con el searchTerm
+
   const filteredAdjuntos = adjuntos.filter((adjunto) => {
-    return (
-      adjunto.tipo.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    return adjunto.tipo.toLowerCase().includes(searchTerm.toLowerCase());
   });
 
   return (
@@ -95,8 +183,8 @@ const Adjuntos = ({ adjuntos, searchTerm, handleSearch, id, fetchAdjuntos }) => 
           className='input_buscar'
           type="text"
           placeholder="Buscar"
-          value={searchTerm}  // Usa el searchTerm pasado como prop
-          onChange={handleSearch}  // Usa el handleSearch pasado como prop
+          value={searchTerm}
+          onChange={handleSearch}
         />
       </div>
       <button className="add-button" onClick={handleAgregarAdjunto}>➕</button>
@@ -116,7 +204,7 @@ const Adjuntos = ({ adjuntos, searchTerm, handleSearch, id, fetchAdjuntos }) => 
                 <tr key={adjunto.idarchivosescala}>
                   <td>{adjunto.tipo}</td>
                   <td>{adjunto.notas}</td>
-                  <td>{adjunto.url ? <a href={adjunto.url} target="_blank" >📄</a> : '❌'}</td>
+                  <td>{adjunto.url ? <a href={adjunto.url} target="_blank" rel="noreferrer">📄</a> : '❌'}</td>
                 </tr>
               ))}
             </tbody>
@@ -126,6 +214,7 @@ const Adjuntos = ({ adjuntos, searchTerm, handleSearch, id, fetchAdjuntos }) => 
         <p>No se encontraron adjuntos para esta escala.</p>
       )}
       <Link to="/previewescalas"><button className="btn-estandar">Volver</button></Link>
+      
       {isLoadingModal && (
         <div className="modal-overlay-spinner active">
           <div className="loading-spinner"></div>
@@ -140,17 +229,26 @@ const Adjuntos = ({ adjuntos, searchTerm, handleSearch, id, fetchAdjuntos }) => 
         </div>
       )}
     </div>
-
   );
 };
 
-
-// Componente para mostrar los servicios y facturas
+// Componente para Liquidación (Servicios y Facturas)
 const Liquidacion = ({ servicios, searchTerm, handleSearch, escala }) => {
   const [estadoFiltro, setEstadoFiltro] = useState('');
+  const [listaServicios, setListaServicios] = useState(servicios);
 
-  // Filtrar los servicios que coincidan con el estado seleccionado y el término de búsqueda
-  const filteredServicios = servicios.filter((servicio) => {
+  // Mantener sincronizado si cambian las props
+  useEffect(() => {
+    setListaServicios(servicios);
+  }, [servicios]);
+
+  const handleEstadoChangeServicio = (index, nuevoEstado) => {
+    const actualizados = [...listaServicios];
+    actualizados[index].estado_servicio = nuevoEstado;
+    setListaServicios(actualizados);
+  };
+
+  const filteredServicios = listaServicios.filter((servicio) => {
     const matchesEstado = estadoFiltro ? servicio.estado_servicio.toLowerCase() === estadoFiltro.toLowerCase() : true;
     const matchesBusqueda =
       servicio.servicio.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -158,10 +256,11 @@ const Liquidacion = ({ servicios, searchTerm, handleSearch, escala }) => {
 
     return matchesEstado && matchesBusqueda;
   });
-  // Manejar el cambio del select para el filtro de estado
+
   const handleEstadoChange = (e) => {
     setEstadoFiltro(e.target.value);
   };
+
   return (
     <div className="view-escala-servicios-facturas">
       <div className='filtros-viewescala'>
@@ -174,8 +273,7 @@ const Liquidacion = ({ servicios, searchTerm, handleSearch, escala }) => {
             onChange={handleSearch}
           />
         </div>
-        {/* Filtro por estado de servicio */}
-        <div >
+        <div>
           <select className="estado-filtro-viewescala" onChange={handleEstadoChange} value={estadoFiltro}>
             <option value="">Todos</option>
             <option value="Aprobado">Aprobado</option>
@@ -206,17 +304,24 @@ const Liquidacion = ({ servicios, searchTerm, handleSearch, escala }) => {
               {filteredServicios.map((servicio, index) => (
                 <tr key={`${servicio.servicio}-${servicio.nro_factura || index}`}>
                   <td>{servicio.servicio}</td>
-                  <td>{servicio.estado_servicio}</td>
+                  <td>
+                    <EstadoServicioCell 
+                      servicio={servicio} 
+                      index={index} 
+                      escalaId={escala.id}
+                      onEstadoChange={handleEstadoChangeServicio} 
+                    />
+                  </td>
                   <td>
                     {servicio.pdf ? (
-                      <span style={{ color: 'green' }}>✅</span> // Tic verde si el PDF está disponible
+                      <span style={{ color: 'green' }}>✅</span>
                     ) : (
-                      <span style={{ color: 'red' }}>❌</span> // Cruz roja si no hay PDF
+                      <span style={{ color: 'red' }}>❌</span>
                     )}
                   </td>
                   <td>{servicio.factura}</td>
                   <td>{servicio.estado_factura}</td>
-                  <td>{servicio.pdf ? <a href={servicio.pdf} target="_blank" >📄</a> : '❌'}</td>
+                  <td>{servicio.pdf ? <a href={servicio.pdf} target="_blank" rel="noreferrer">📄</a> : '❌'}</td>
                 </tr>
               ))}
             </tbody>
@@ -241,7 +346,6 @@ const ViewEscala = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [adjuntos, setAdjuntos] = useState([]);
 
-
   const handleSearch = (event) => {
     setSearchTerm(event.target.value);
   };
@@ -250,7 +354,6 @@ const ViewEscala = () => {
     try {
       const response = await axios.get(`${environment.API_URL}viewescalaarchivos/${id}`);
       setAdjuntos(response.data);
-      console.log(response.data);
     } catch (err) {
       console.error('Error al obtener los adjuntos:', err);
       setError('Error al obtener los adjuntos');
@@ -258,7 +361,6 @@ const ViewEscala = () => {
   };
 
   useEffect(() => {
-    // Obtener los detalles de la escala
     const fetchEscala = async () => {
       try {
         const response = await axios.get(`${environment.API_URL}viewescala/${id}`);
@@ -267,29 +369,23 @@ const ViewEscala = () => {
         console.error('Error al obtener la escala:', err);
         setError('Error al obtener los detalles de la escala');
       }
-
     };
 
     const fetchFacturas = async () => {
       try {
         const response = await axios.get(`${environment.API_URL}viewescalafacturas/${id}`);
         setFacturas(response.data);
-        console.log(response.data);
       } catch (err) {
         console.error('Error al obtener las facturas:', err);
         setError('Error al obtener las facturas');
       }
     };
 
-
-
-    // Obtener los servicios y facturas
     const fetchServiciosYFacturas = async () => {
-      const idStr = String(id); // Convierte a string si es necesario
+      const idStr = String(id);
       try {
         const response = await axios.get(`${environment.API_URL}viewescalaservicios/${idStr}`);
-        console.log('Respuesta del servidor:', response.data);
-        setServicios(response.data.servicios); // Actualizar el estado con los servicios obtenidos
+        setServicios(response.data.servicios);
       } catch (err) {
         console.error('Error al obtener los servicios y facturas:', err);
         setError('Error al obtener los servicios y facturas');
@@ -325,7 +421,8 @@ const ViewEscala = () => {
               onClick={() => setActiveTab('facturas')}
             >
               Facturas
-            </button></li>
+            </button>
+          </li>
           <li>
             <button
               className={activeTab === 'adjuntos' ? 'view-escala-nav-button active' : 'view-escala-nav-button'}
@@ -333,12 +430,10 @@ const ViewEscala = () => {
             >
               Adjuntos
             </button>
-
           </li>
         </ul>
       </nav>
 
-      {/* Contenido según la pestaña seleccionada */}
       <div className="view-escala-tab-content">
         {activeTab === 'facturas' && <Facturas facturas={facturas} searchTerm={searchTerm} handleSearch={handleSearch} />}
         {activeTab === 'Liquidacion' && <Liquidacion servicios={servicios} searchTerm={searchTerm} handleSearch={handleSearch} escala={escala} />}

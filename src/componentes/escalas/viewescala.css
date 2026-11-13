@@ -140,12 +140,13 @@
   font-size: 1em;
   border-collapse: collapse;
   width: 100%;
-  table-layout: fixed; /* Fija el ancho de las celdas */
+  table-layout: fixed;
   border-radius: 5px;
   margin: 20px 0;
-  display: block; /* Hace que la tabla se comporte como un bloque */
-  max-height: 430px; /* Altura máxima para la tabla */
-  overflow-y: auto; /* Agrega scroll vertical si el contenido sobrepasa la altura máxima */
+  display: block;
+  max-height: 430px;
+  overflow-y: auto;
+  overflow-x: visible; /* <--- AGREGAR ESTA LÍNEA */
 }
 
 
@@ -250,4 +251,150 @@
 .view-escala-servicios-facturas p strong {
   font-weight: bold;
   color: #2c3e50;             /* Color para el texto resaltado */
+}
+
+/* --- Estilos para los Badges de Estado Interactivos --- */
+.estado-cell-container {
+  position: relative;
+  display: inline-block;
+}
+
+.badge-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+}
+
+.badge-estado.pendiente {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.badge-estado.pendiente:hover {
+  background-color: #fde68a;
+  box-shadow: 0 0 0 2px #fcd34d;
+}
+
+.badge-estado.aprobado {
+  background-color: #d1fae5;
+  color: #065f46;
+}
+
+.badge-estado.aprobado.clickable:hover {
+  background-color: #a7f3d0;
+  box-shadow: 0 0 0 2px #6ee7b7;
+}
+/* --- Estilos para el Modal de Confirmación de Aprobación --- */
+.modal-overlay-aprobacion {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 999999999;
+  backdrop-filter: blur(2px);
+}
+
+.modal-box-aprobacion {
+  background-color: #ffffff;
+  padding: 24px;
+  border-radius: 12px;
+  width: 320px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
+  text-align: center;
+  border: 1px solid #e2e8f0;
+  animation: modalScaleUp 0.2s ease-out;
+}
+
+@keyframes modalScaleUp {
+  from {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.modal-icon-container {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.modal-titulo {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 6px 0;
+}
+
+.modal-subtitulo {
+  font-size: 13px;
+  color: #475569;
+  margin: 0 0 16px 0;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.modal-advertencia {
+  font-size: 12px;
+  color: #b45309;
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.modal-botones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.btn-modal-cancelar {
+  background-color: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-modal-cancelar:hover {
+  background-color: #e2e8f0;
+  color: #1e293b;
+}
+
+.btn-modal-confirmar {
+  background-color: #0b2545;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-modal-confirmar:hover {
+  background-color: #133863;
 }
