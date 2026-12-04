@@ -1158,9 +1158,18 @@ app.get('/api/viewescalaarchivos/:id', async (req, res) => {
     console.log('Archivos encontrados:', results);
     res.json(results);
 
-  } catch (err) {
+   } catch (err) {
     console.error('Error al consultar archivos:', err);
-    return res.status(500).json({ error: 'Error interno del servidor al consultar los archivos' });
+
+    return res.status(500).json({
+      error: 'Error interno del servidor al consultar los archivos'
+    });
+
+  } finally {
+    if (connection) {
+      connection.release();
+      
+    }
   }
 });
 
