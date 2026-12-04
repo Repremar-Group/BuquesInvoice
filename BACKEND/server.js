@@ -1145,11 +1145,10 @@ app.get('/api/viewescalaarchivos/:id', async (req, res) => {
     FROM archivosescalas 
     WHERE escalaid = ?;
   `;
-
+  let connection;
   try {
-    const connection = await poolBuquesInvoice.getConnection(); // Reutiliza tu pool
+     connection = await poolBuquesInvoice.getConnection(); // Reutiliza tu pool
     const [results] = await connection.query(query, [escalaId]);
-    connection.release();
 
     if (results.length === 0) {
       return res.json([]);
